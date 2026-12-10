@@ -346,10 +346,109 @@ impl Repo {
                         notes: Option<&str>) -> Result<()> {
         let age = blank(age_group);
         Self::validate_group(name, group_type, site_id, age.as_deref())?;
-        self.run("UPDATE client_group SET name=?,group_type=?,site_id=?,age_group=?,notes=? WHERE id=?",
-                 &[&trim(name), &group_type, &site_id, &age, &blank(notes), &id])
-            .map_err(|e| constraint(e, format!("Group '{name}' already exists.")))?;
+        self.tx(|| {
+            self.run("UPDATE client_group SET name=?,group_type=?,site_id=?,age_group=?,notes=? WHERE id=?",
+                     &[&trim(name), &group_type, &site_id, &age, &blank(notes), &id])
+                .map_err(|e| constraint(e, format!("Group '{name}' already exists.")))?;
+            self.switch_sessions(id, group_type)
+        })
+    }
+
+    /// The group's sessions are filed under the kind of therapy its type says (AAPI counts
+    /// hours by that), so a new type carries over to logged, planned and recurring sessions.
+    fn switch_sessions(&self, group_id: i64, group_type: &str) -> Result<()> {
+        let Some(activity) = vocab::group_activity_for(group_type) else { return Ok(()) };
+        let [a, b] = Self::other_group_activities(activity);
+        self.run("UPDATE entry SET activity=?, updated_at=datetime('now') WHERE group_id=? AND activity IN (?,?)",
+                 &[&activity, &group_id, &a, &b])?;
+        self.run("UPDATE slot SET activity=? WHERE group_id=? AND activity IN (?,?)", &[&activity, &group_id, &a, &b])?;
         Ok(())
+    }
+
+    /// How many (sessions, recurring sessions) saving the group as `group_type` would switch over.
+    pub fn sessions_to_switch(&self, group_id: i64, group_type: &str) -> Result<(i64, i64)> {
+        let Some(activity) = vocab::group_activity_for(group_type) else { return Ok((0, 0)) };
+        let [a, b] = Self::other_group_activities(activity);
+        let count = |table: &str| self.scalar_int(
+            &format!("SELECT COUNT(*) FROM {table} WHERE group_id=? AND activity IN (?,?)"), &[&group_id, &a, &b]);
+        Ok((count("entry")?, count("slot")?))
+    }
+
+    /// The two group activities that belong to the other group types.
+    fn other_group_activities(activity: &str) -> [&'static str; 2] {
+        let mut others = vocab::GROUP_SERVICE_TO_GROUP_TYPE.iter().map(|(a, _)| *a).filter(|a| *a != activity);
+        [others.next().unwrap_or(""), others.next().unwrap_or("")]
+    }
+
+    // MARK: group, family and couple members (not clients; counted only in AAPI demographics)
+
+    fn normalized_member(input: &GroupMemberInput) -> Result<GroupMemberInput> {
+        let mut m = input.clone();
+        m.initials = trim(&m.initials);
+        m.age_group = blank(m.age_group.as_deref());
+        m.race = blank(m.race.as_deref());
+        m.gender = blank(m.gender.as_deref());
+        m.orientation = blank(m.orientation.as_deref());
+        m.notes = blank(m.notes.as_deref());
+        let mut seen = HashSet::new();
+        m.disabilities.retain(|d| seen.insert(d.clone()));
+        check(!m.initials.is_empty(), "Member initials are required.")?;
+        check(m.age_group.as_deref().is_none_or(|a| vocab::CLIENT_AGES.contains(&a)),
+              format!("Unknown age group: '{}'", m.age_group.as_deref().unwrap_or("")))?;
+        check(m.race.as_deref().is_none_or(|r| vocab::RACES.contains(&r)),
+              format!("Unknown race/ethnicity: '{}'", m.race.as_deref().unwrap_or("")))?;
+        check(m.gender.as_deref().is_none_or(|g| vocab::GENDERS.contains(&g)),
+              format!("Unknown gender: '{}'", m.gender.as_deref().unwrap_or("")))?;
+        check(m.orientation.as_deref().is_none_or(|o| vocab::ORIENTATIONS.contains(&o)),
+              format!("Unknown sexual orientation: '{}'", m.orientation.as_deref().unwrap_or("")))?;
+        for d in &m.disabilities {
+            check(vocab::DISABILITIES.contains(&d.as_str()), format!("Unknown disability: '{d}'"))?;
+        }
+        Ok(m)
+    }
+
+    fn set_member_disabilities(&self, id: i64, values: &[String]) -> Result<()> {
+        self.run("DELETE FROM group_member_disability WHERE member_id=?", &[&id])?;
+        for d in values {
+            self.run("INSERT INTO group_member_disability(member_id,disability) VALUES(?,?)", &[&id, d])?;
+        }
+        Ok(())
+    }
+
+    pub fn add_member(&self, group_id: i64, input: &GroupMemberInput) -> Result<i64> {
+        let m = Self::normalized_member(input)?;
+        check(self.group(group_id)?.is_some(), "That group no longer exists.")?;
+        self.tx(|| {
+            let id = self.run("INSERT INTO group_member(group_id,initials,age_group,race,gender,orientation,notes) VALUES(?,?,?,?,?,?,?)",
+                              &[&group_id, &m.initials, &m.age_group, &m.race, &m.gender, &m.orientation, &m.notes])
+                .map_err(|e| constraint(e, format!("'{}' is already in this group.", m.initials)))?;
+            self.set_member_disabilities(id, &m.disabilities)?;
+            Ok(id)
+        })
+    }
+
+    pub fn update_member(&self, id: i64, input: &GroupMemberInput) -> Result<()> {
+        let m = Self::normalized_member(input)?;
+        self.tx(|| {
+            self.run("UPDATE group_member SET initials=?,age_group=?,race=?,gender=?,orientation=?,notes=? WHERE id=?",
+                     &[&m.initials, &m.age_group, &m.race, &m.gender, &m.orientation, &m.notes, &id])
+                .map_err(|e| constraint(e, format!("'{}' is already in this group.", m.initials)))?;
+            self.set_member_disabilities(id, &m.disabilities)
+        })
+    }
+
+    pub fn delete_member(&self, id: i64) -> Result<()> {
+        self.run("DELETE FROM group_member WHERE id=?", &[&id])?;
+        Ok(())
+    }
+
+    /// Members of one group, or of every group when `group_id` is None.
+    pub fn members(&self, group_id: Option<i64>) -> Result<Vec<GroupMember>> {
+        let q = "SELECT m.*,
+            (SELECT group_concat(disability, '; ') FROM group_member_disability d WHERE d.member_id=m.id) AS disabilities
+            FROM group_member m WHERE ?1 IS NULL OR m.group_id=?1
+            ORDER BY m.initials COLLATE NOCASE";
+        self.query(q, &[&group_id], GroupMember::from_row)
     }
 
     pub fn close_group(&self, id: i64, closed_on: Option<&str>, note: Option<&str>) -> Result<()> {

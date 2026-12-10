@@ -209,7 +209,31 @@ CREATE TABLE semester (
     supervisor_id INTEGER REFERENCES supervisor(id) ON DELETE SET NULL
 );
 "#;
-pub const MIGRATIONS: [&str; 5] = [V1, V2, V3, V4, V5];
+
+/// v6: the individual members of a group, family or couple (initials, demographics, notes).
+/// They aren't clients: they never appear in client lists or pickers and add no hours.
+/// AAPI demographics count each one.
+pub const V6: &str = r#"
+CREATE TABLE group_member (
+    id          INTEGER PRIMARY KEY,
+    group_id    INTEGER NOT NULL REFERENCES client_group(id) ON DELETE CASCADE,
+    initials    TEXT NOT NULL COLLATE NOCASE,
+    age_group   TEXT,
+    race        TEXT,
+    gender      TEXT,
+    orientation TEXT,
+    notes       TEXT,
+    UNIQUE (group_id, initials)
+);
+
+CREATE TABLE group_member_disability (
+    member_id  INTEGER NOT NULL REFERENCES group_member(id) ON DELETE CASCADE,
+    disability TEXT NOT NULL,
+    PRIMARY KEY (member_id, disability)
+);
+"#;
+
+pub const MIGRATIONS: [&str; 6] = [V1, V2, V3, V4, V5, V6];
 
 pub fn user_version(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)

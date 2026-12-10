@@ -9,7 +9,7 @@ use tracker_core::config;
 use tracker_core::day;
 use tracker_core::export;
 use tracker_core::goals::{self, Metric, PointKind};
-use tracker_core::model::{ClientInput, ClientKind, EntryChanges, EntryInput, Who};
+use tracker_core::model::{ClientInput, ClientKind, EntryChanges, EntryInput, GroupMemberInput, Who};
 use tracker_core::recap;
 use tracker_core::schema;
 use tracker_core::semester::{self, PRESETS};
@@ -139,6 +139,134 @@ fn demographics_only_clients_seen() {
     assert_eq!(count(line(&s, "CLIENT DEMOGRAPHICS", "Serious Mental Illness"), "Total"), Some(1));
     let male = line(&s, "CLIENT DEMOGRAPHICS", "Male");
     assert!(count(male, "Doctoral") == Some(1) && count(male, "Terminal Masters") == Some(1));
+}
+
+fn member(initials: &str) -> GroupMemberInput { GroupMemberInput { initials: initials.into(), ..Default::default() } }
+
+#[test]
+fn group_members_are_not_clients_and_add_no_hours() {
+    let w = make_world();
+    let r = &w.repo;
+    let clients_before = r.clients(false).unwrap().len();
+    let totals_before = aapi::build(r, "2026-12-01").unwrap().totals;
+    let id = r.add_member(w.grp, &GroupMemberInput {
+        age_group: Some("18-64 years old".into()), race: Some("Latino-a/Hispanic".into()), gender: Some("Female".into()),
+        disabilities: vec!["Serious Mental Illness".into(), "Serious Mental Illness".into()], notes: Some("  ".into()),
+        ..member(" JD ")
+    }).unwrap();
+    r.add_member(w.grp, &member("AB")).unwrap();
+    let ms = r.members(Some(w.grp)).unwrap();
+    assert_eq!(ms.iter().map(|m| m.initials.as_str()).collect::<Vec<_>>(), ["AB", "JD"]);
+    assert_eq!(ms[1].disabilities, ["Serious Mental Illness"]);
+    assert!(ms[1].notes.is_none() && ms[1].gender.as_deref() == Some("Female"));
+    assert!(ms[0].age_group.is_none() && ms[0].disabilities.is_empty());
+    assert_eq!(r.clients(false).unwrap().len(), clients_before, "members never show up as clients");
+    assert_eq!(aapi::build(r, "2026-12-01").unwrap().totals, totals_before);
+    assert!(r.add_member(w.grp, &member("jd")).is_err()); // same initials
+    assert!(r.add_member(w.grp, &member("  ")).is_err());
+    assert!(r.add_member(w.grp, &GroupMemberInput { gender: Some("nope".into()), ..member("XY") }).is_err());
+    assert!(r.add_member(9999, &member("XY")).is_err()); // no such group
+    r.add_member(w.grp, &member("AA")).unwrap(); // may match a client code
+
+    r.update_member(id, &GroupMemberInput { orientation: Some("Heterosexual".into()), ..member("J.D.") }).unwrap();
+    let ms = r.members(Some(w.grp)).unwrap();
+    let jd = ms.iter().find(|m| m.id == id).unwrap();
+    assert!(jd.initials == "J.D." && jd.gender.is_none() && jd.disabilities.is_empty());
+    assert!(r.update_member(id, &member("AB")).is_err());
+
+    r.delete_member(id).unwrap();
+    assert_eq!(r.members(None).unwrap().len(), 2);
+    let first = r.members(None).unwrap()[0].clone();
+    r.update_member(first.id, &GroupMemberInput { disabilities: vec!["Serious Mental Illness".into()], ..member(&first.initials) }).unwrap();
+    r.delete_group(w.grp).unwrap();
+    assert!(r.members(None).unwrap().is_empty(), "deleting the group removes its members");
+    assert_eq!(r.scalar_int("SELECT COUNT(*) FROM group_member_disability", &[]).unwrap(), 0);
+}
+
+#[test]
+fn upgrading_a_v5_database_adds_group_members_and_keeps_data() {
+    let r = raw_db();
+    for sql in &schema::MIGRATIONS[..5] { r.exec(sql).unwrap(); }
+    r.exec("PRAGMA user_version = 5").unwrap();
+    r.exec("INSERT INTO site(name,setting_type,degree_program) VALUES('S','School','Doctoral')").unwrap();
+    r.exec("INSERT INTO client_group(name,group_type,site_id) VALUES('G','Group Therapy',1)").unwrap();
+    schema::migrate(&r.conn).unwrap();
+    assert_eq!(r.groups(false).unwrap().len(), 1);
+    assert!(r.members(None).unwrap().is_empty());
+    r.add_member(1, &member("AB")).unwrap();
+    assert_eq!(r.members(Some(1)).unwrap().len(), 1);
+}
+
+#[test]
+fn demographics_count_each_member_of_groups_families_and_couples_seen() {
+    let w = logged();
+    let r = &w.repo;
+    let n = |label: &str, column: &str, as_of: &str| {
+        line(&aapi::build(r, as_of).unwrap(), "CLIENT DEMOGRAPHICS", label).cells[column].count.unwrap()
+    };
+    let before = aapi::build(r, "2026-10-01").unwrap();
+    r.add_member(w.grp, &GroupMemberInput { gender: Some("Male".into()),
+                                            disabilities: vec!["Serious Mental Illness".into()], ..member("G1") }).unwrap();
+    r.add_member(w.grp, &member("G2")).unwrap();
+    r.add_member(w.fam, &GroupMemberInput { race: Some("Latino-a/Hispanic".into()), gender: Some("Female".into()),
+                                            ..member("F1") }).unwrap();
+    assert_eq!(n("Total clients seen", "Total", "2026-10-01"), 7, "4 clients + 2 group members + 1 family member");
+    assert_eq!(n("Total clients seen", "Doctoral", "2026-10-01"), 6);
+    assert_eq!(n("Total clients seen", "Terminal Masters", "2026-10-01"), 1);
+    assert_eq!(n("Male", "Total", "2026-10-01"), 3);
+    assert_eq!(n("Serious Mental Illness", "Total", "2026-10-01"), 2);
+    // hours and the number of groups don't depend on how many members there are
+    let after = aapi::build(r, "2026-10-01").unwrap();
+    assert_eq!(after.totals, before.totals);
+    let cells = |s: &aapi::Summary| s.sections.iter().flat_map(|x| x.lines.iter().map(|l| format!("{:?}", l.cells))).collect::<Vec<_>>();
+    assert_eq!(cells(&after), cells(&before));
+    // a group with no session yet (or only a later one) doesn't count its members
+    let idle = r.add_group("Idle", "Couples Therapy", Some(w.d_site), None, None).unwrap();
+    r.add_member(idle, &member("C1")).unwrap();
+    assert_eq!(n("Total clients seen", "Total", "2026-10-01"), 7);
+    assert_eq!(n("Total clients seen", "Total", "2026-09-01"), 1, "only AA had been seen by then");
+}
+
+#[test]
+fn changing_a_groups_type_moves_its_logged_planned_and_recurring_sessions() {
+    let w = logged();
+    let r = &w.repo;
+    let slot = r.add_slot(4, Some(w.d_site), "Group Counseling", 90, I, "In person", None, Some(w.grp), None, None,
+                          Some("2026-09-18"), None).unwrap();
+    r.add_entry(&e("2099-01-02", w.d_site, I, "Group Counseling", 90, g(w.grp))).unwrap(); // planned
+    let family_hours = || {
+        line(&aapi::build(r, "2026-10-01").unwrap(), "INTERVENTION", "Family Therapy (# families)").cells["Total"].hours.unwrap()
+    };
+    let save = |t: &str| r.update_group(w.grp, "DBT Group", t, Some(w.d_site), Some("18+ years old"), None).unwrap();
+    let activities = || {
+        let mut a: Vec<String> = r.entries(&EntryFilter::group(w.grp)).unwrap().into_iter().map(|e| e.activity).collect();
+        a.dedup();
+        a
+    };
+    let totals = aapi::build(r, "2026-10-01").unwrap().totals;
+    assert_eq!(family_hours(), 1.0);
+    assert_eq!(r.sessions_to_switch(w.grp, "Group Therapy").unwrap(), (0, 0));
+    assert_eq!(r.sessions_to_switch(w.grp, "Family Therapy").unwrap(), (3, 1));
+
+    save("Family Therapy");
+    assert_eq!(activities(), ["Family Therapy"]);
+    assert_eq!(r.entries(&EntryFilter::group(w.grp)).unwrap().len(), 3);
+    assert_eq!(r.slots(false).unwrap().iter().find(|s| s.id == slot).unwrap().activity, "Family Therapy");
+    assert_eq!(family_hours(), 4.0, "1 h already there + two 90-minute sessions");
+    assert_eq!(aapi::build(r, "2026-10-01").unwrap().totals, totals);
+    r.confirm_slot(slot, "2026-09-18", None).unwrap(); // still confirmable
+
+    save("Couples Therapy");
+    assert_eq!(activities(), ["Couples Therapy"]);
+
+    // a type changed before sessions followed it: saving again lines them up
+    r.run("UPDATE client_group SET group_type='Group Therapy' WHERE id=?", &[&w.grp]).unwrap();
+    save("Group Therapy");
+    assert_eq!(activities(), ["Group Counseling"]);
+
+    // a failed save changes nothing
+    assert!(r.update_group(w.grp, "Fam 1", "Family Therapy", Some(w.d_site), None, None).is_err());
+    assert_eq!(activities(), ["Group Counseling"]);
 }
 
 #[test]

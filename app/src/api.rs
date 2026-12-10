@@ -74,7 +74,7 @@ fn e<E: std::fmt::Display>(err: E) -> String { err.to_string() }
 /// Methods that only read. Everything else broadcasts "changed".
 pub fn is_read_only(method: &str) -> bool {
     matches!(method, "status" | "vocab" | "load" | "entries" | "entry" | "lastEntry" | "loggedDates" | "batchEntryIds"
-        | "deletionImpact" | "reports" | "reportInstrumentIds" | "instrumentsUsed" | "summary" | "weekly" | "goals"
+        | "deletionImpact" | "sessionsToSwitch" | "reports" | "reportInstrumentIds" | "instrumentsUsed" | "summary" | "weekly" | "goals"
         | "semesters" | "suggestedNextSemester" | "recap" | "parseClientsText" | "parseClientsFile" | "parseDateList"
         | "repeatingDates" | "meta" | "pickFolder" | "pickFile" | "saveFile" | "reveal" | "openPath" | "defaultExportName"
         | "templateCsv" | "slotOccurrences" | "firstEntryDate" | "parseClientRows" | "csvTable")
@@ -200,6 +200,7 @@ pub fn call(app: &tauri::AppHandle, st: &mut AppState, method: &str, args: &Valu
                 "sites": r.sites(false).map_err(e)?, "supervisors": r.supervisors(false).map_err(e)?,
                 "instruments": r.instruments(false).map_err(e)?, "clients": r.clients(false).map_err(e)?,
                 "groups": r.groups(false).map_err(e)?,
+                "members": r.members(None).map_err(e)?,
                 "recent": r.entries(&EntryFilter { limit: Some(200), ..Default::default() }).map_err(e)?,
                 "slots": r.slots(false).map_err(e)?,
                 "pending": r.pending_slot_occurrences("0000-01-01", &today).map_err(e)?,
@@ -261,6 +262,13 @@ pub fn call(app: &tauri::AppHandle, st: &mut AppState, method: &str, args: &Valu
         "closeGroup" => { r.close_group(id()?, os(args, "closedOn").as_deref(), os(args, "note").as_deref()).map_err(e)?; Ok(Value::Null) }
         "reopenGroup" => { r.reopen_group(id()?).map_err(e)?; Ok(Value::Null) }
         "deleteGroup" => { r.delete_group(id()?).map_err(e)?; Ok(Value::Null) }
+        "sessionsToSwitch" => {
+            let (sessions, recurring) = r.sessions_to_switch(id()?, &s(args, "groupType")).map_err(e)?;
+            Ok(json!({"sessions": sessions, "recurring": recurring}))
+        }
+        "addMember" => j(r.add_member(arg(args, "groupId")?, &arg(args, "input")?).map_err(e)?),
+        "updateMember" => { r.update_member(id()?, &arg(args, "input")?).map_err(e)?; Ok(Value::Null) }
+        "deleteMember" => { r.delete_member(id()?).map_err(e)?; Ok(Value::Null) }
         "deletionImpact" => {
             let (sessions, minutes, reports) = r.deletion_impact(opt(args, "clientId"), opt(args, "groupId")).map_err(e)?;
             Ok(json!({"sessions": sessions, "minutes": minutes, "reports": reports}))

@@ -99,6 +99,11 @@ pub const GROUP_SERVICE_TO_GROUP_TYPE: [(&str, &str); 3] = [
     (COUPLES_THERAPY, "Couples Therapy"),
 ];
 
+/// The activity a group of this type logs ("Group Therapy" → "Group Counseling").
+pub fn group_activity_for(group_type: &str) -> Option<&'static str> {
+    GROUP_SERVICE_TO_GROUP_TYPE.iter().find(|(_, g)| *g == group_type).map(|(a, _)| *a)
+}
+
 pub fn group_type_for(activity: &str) -> Option<&'static str> {
     GROUP_SERVICE_TO_GROUP_TYPE.iter().find(|(a, _)| *a == activity).map(|(_, g)| *g)
 }

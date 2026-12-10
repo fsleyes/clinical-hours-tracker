@@ -4,11 +4,11 @@
 
 use crate::day;
 use crate::error::Result;
-use crate::model::{Client, Entry};
+use crate::model::Entry;
 use crate::repo::{EntryFilter, Repo};
 use crate::vocab::{self, HourCategory};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub const COLUMNS: [(Option<&str>, &str); 3] =
     [(Some("Doctoral"), "Doctoral"), (Some("Terminal Masters"), "Terminal Masters"), (None, "Total")];
@@ -275,22 +275,49 @@ pub fn build(repo: &Repo, as_of: &str) -> Result<Summary> {
 
 // MARK: demographics — # clients seen (≥1 intervention or assessment entry)
 
-fn demographics(repo: &Repo, entries: &[Entry]) -> Result<Section> {
-    let seen: HashSet<i64> = entries.iter()
+/// One person in the demographic counts: an individual client, or a member of a group,
+/// family or couple. APPIC counts each member as a separate client.
+struct Person {
+    race: Option<String>,
+    gender: Option<String>,
+    orientation: Option<String>,
+    disabilities: Vec<String>,
+    degree: String,
+}
+
+fn people_seen(repo: &Repo, entries: &[Entry]) -> Result<Vec<Person>> {
+    let direct: Vec<&Entry> = entries.iter()
         .filter(|e| e.category == HourCategory::Intervention || e.category == HourCategory::Assessment)
-        .filter_map(|e| e.client_id).collect();
-    let clients: Vec<Client> = repo.clients(false)?.into_iter().filter(|c| seen.contains(&c.id)).collect();
+        .collect();
+    let client_ids: HashSet<i64> = direct.iter().filter_map(|e| e.client_id).collect();
+    let group_ids: HashSet<i64> = direct.iter().filter_map(|e| e.group_id).collect();
+    let mut people: Vec<Person> = repo.clients(false)?.into_iter().filter(|c| client_ids.contains(&c.id))
+        .map(|c| Person { race: c.race, gender: c.gender, orientation: c.orientation,
+                          disabilities: c.disabilities, degree: c.degree })
+        .collect();
+    // a member counts once their group has been seen, in the column of the group's site
+    let degrees: HashMap<i64, String> = repo.groups(false)?.into_iter().filter(|g| group_ids.contains(&g.id))
+        .map(|g| (g.id, g.degree)).collect();
+    people.extend(repo.members(None)?.into_iter().filter_map(|m| {
+        degrees.get(&m.group_id).map(|d| Person { race: m.race, gender: m.gender, orientation: m.orientation,
+                                                  disabilities: m.disabilities, degree: d.clone() })
+    }));
+    Ok(people)
+}
+
+fn demographics(repo: &Repo, entries: &[Entry]) -> Result<Section> {
+    let people = people_seen(repo, entries)?;
     let mut sec = Section::new("CLIENT DEMOGRAPHICS (# clients seen)");
 
-    let count_line = |label: &str, pred: &dyn Fn(&Client) -> bool| {
+    let count_line = |label: &str, pred: &dyn Fn(&Person) -> bool| {
         let mut l = Line { label: label.into(), level: 2, cells: BTreeMap::new(), show_hours: false, show_count: true, is_total: false };
         for (deg, col) in COLUMNS {
-            let n = clients.iter().filter(|c| pred(c) && deg.is_none_or(|d| c.degree == d)).count() as i64;
+            let n = people.iter().filter(|c| pred(c) && deg.is_none_or(|d| c.degree == d)).count() as i64;
             l.cells.insert(col.into(), Cell { hours: None, count: Some(n) });
         }
         l
     };
-    type Field = fn(&Client) -> Option<&str>;
+    type Field = fn(&Person) -> Option<&str>;
     let fields: [(&str, Field, &[&str]); 3] = [
         ("Race / Ethnicity", |c| c.race.as_deref(), &vocab::RACES),
         ("Gender", |c| c.gender.as_deref(), &vocab::GENDERS),

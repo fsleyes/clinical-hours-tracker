@@ -150,6 +150,14 @@ export async function reload() {
     if (S.logDraft.siteId == null && first) patch.logDraft = { ...S.logDraft, siteId: first.id };
     if (S.quickDraft.siteId == null && first) patch.quickDraft = { ...S.quickDraft, siteId: first.id };
     set(patch);
+    // a group's type may have changed, and with it the activity its sessions use
+    for (const key of ['logDraft', 'quickDraft']) {
+      const d = S[key];
+      if (d.who && d.who.kind === 'group') {
+        const x = normalizeActivity(d);
+        if (x !== d) set({ [key]: x });
+      }
+    }
   } catch (e) { set({ alert: errText(e) }); }
 }
 
@@ -176,6 +184,8 @@ export const activeSites = d => (d ? d.sites.filter(s => s.active) : []);
 export const isClosedC = c => c.closedOn != null;
 export function client(id) { return id == null || !S.data ? null : S.data.clients.find(c => c.id === id) || null; }
 export function group(id) { return id == null || !S.data ? null : S.data.groups.find(g => g.id === id) || null; }
+/** The people in a group, family or couple (not clients of their own). */
+export const membersOf = groupId => (S.data ? S.data.members.filter(m => m.groupId === groupId) : []);
 export function site(id) { return id == null || !S.data ? null : S.data.sites.find(s => s.id === id) || null; }
 export function label(who) {
   if (!who) return 'No client';

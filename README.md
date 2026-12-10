@@ -63,7 +63,7 @@ Windows, `~/Documents/APPIC Tracker Data` on a Mac). That folder holds one SQLit
 |---|---|
 | **Log** | Pick a client (or tap a recent one), tap a duration, press Enter. Defaults remember what you used last. **Undo** for 15 seconds. "To Confirm" lists recurring and planned sessions whose date has come (✓ counts it, ✗ drops it). "This Week" shows a running breakdown. |
 | **Sessions** | Every session, filterable by type, semester, activity, day or search, with a year-long **activity heatmap**. Double-click to edit; select several to edit or delete together. |
-| **Clients** | Therapy and assessment clients (assessment clients grouped by site), groups, families and couples, each with sessions, demographics, reports and an open/closed status. **Batch Add Clients** is a spreadsheet-style grid: paste from Excel or Google Sheets, or import CSV/XLSX. |
+| **Clients** | Therapy and assessment clients (assessment clients grouped by site), groups, families and couples, each with sessions, demographics, reports and an open/closed status. Each group, family or couple can list its **members** (initials, demographics, notes); they show under it, not as clients. Changing its type also updates its past and recurring sessions. **Batch Add Clients** is a spreadsheet-style grid: paste from Excel or Google Sheets, or import CSV/XLSX. |
 | **Supervisors** | Each supervisor's sessions and hours (individual vs. group). |
 | **Calendar** | Month, week and year views of logged, planned and recurring sessions. |
 | **Recurring** | Weekly sessions that show up under To Confirm on their date; pause or delete them. |
@@ -90,8 +90,9 @@ You also get:
 - **Direct contact** = intervention + assessment.
 - **Research settings.** APPIC counts assessment or intervention done in a research context
   only if your DCT confirms it meets your program's practicum requirements.
-- **Known gap:** demographics count individually seen clients only, because groups don't
-  record their members' demographics.
+- **Group, family and couple members.** The demographics count each member you've recorded as
+  a separate client, as APPIC asks, once there's a session. Someone who is also an individual
+  client, or in two groups, is counted twice. Hours and the number of groups don't change.
 
 ### Keyboard shortcuts
 

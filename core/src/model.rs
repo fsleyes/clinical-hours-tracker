@@ -182,6 +182,44 @@ impl ClientGroup {
     }
 }
 
+/// Someone in a group, family or couple. Not a client of their own; counted in AAPI demographics.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupMember {
+    pub id: i64,
+    pub group_id: i64,
+    pub initials: String,
+    pub age_group: Option<String>,
+    pub race: Option<String>,
+    pub gender: Option<String>,
+    pub orientation: Option<String>,
+    pub disabilities: Vec<String>,
+    pub notes: Option<String>,
+}
+
+impl GroupMember {
+    pub fn from_row(r: &Row) -> GroupMember {
+        GroupMember {
+            id: col_int(r, "id").unwrap_or(0), group_id: col_int(r, "group_id").unwrap_or(0), initials: s(r, "initials"),
+            age_group: col_str(r, "age_group"), race: col_str(r, "race"), gender: col_str(r, "gender"),
+            orientation: col_str(r, "orientation"), notes: col_str(r, "notes"),
+            disabilities: s(r, "disabilities").split("; ").filter(|d| !d.is_empty()).map(String::from).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GroupMemberInput {
+    pub initials: String,
+    pub age_group: Option<String>,
+    pub race: Option<String>,
+    pub gender: Option<String>,
+    pub orientation: Option<String>,
+    pub disabilities: Vec<String>,
+    pub notes: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Instrument { pub id: i64, pub name: String, pub active: bool }
 

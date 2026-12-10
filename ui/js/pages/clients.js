@@ -1,9 +1,9 @@
-// Clients: list by kind (assessment clients in site folders), groups, and a detail pane.
+// Clients: list by kind (assessment clients in site folders), groups with their members, and a detail pane.
 import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import { call } from '../api.js';
 import * as Day from '../day.js';
 import {
-  S, set, run, SHEETS, openSheet, closeSheet, openMenu, ask, showToast, startLog, sameWho, label, client, group, activeSites, activeInstruments, CAT_COLOR,
+  S, set, run, SHEETS, openSheet, closeSheet, openMenu, ask, showToast, startLog, sameWho, label, client, group, membersOf, activeSites, activeInstruments, CAT_COLOR,
 } from '../store.js';
 import {
   Icon, Avatar, Pill, Seg, Chip, Select, Sheet, SheetFoot, GBox, GRow, TextInput, DateInput, Toggle, Empty, EntryTable,
@@ -14,14 +14,18 @@ const KIND_ICON = { therapy: 'intervention', assessment: 'assessment' };
 const KIND_LABEL = { therapy: 'Therapy', assessment: 'Assessment' };
 const keep = (f, closed) => (f === 'open' ? !closed : f === 'closed' ? closed : true);
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+// "J.D." shows as JD in the round badge (not "J.")
+const badgeName = m => m.initials.replace(/[^\p{L}\p{N}]/gu, '') || m.initials;
 
 export function ClientsPage() {
   const [filter, setFilter] = useState('open');
   const [collapsed, setCollapsed] = usePersist('clientsCollapsedAssessmentSites', []);
+  const [closedMembers, setClosedMembers] = usePersist('clientsCollapsedMemberGroups', []);
   const q = (S.clientsSearch || '').trim().toLowerCase();
   const m = (a, b) => !q || a.toLowerCase().includes(q) || b.toLowerCase().includes(q);
   const clients = S.data.clients.filter(c => keep(filter, c.closedOn != null) && m(c.code, c.siteName));
-  const groups = S.data.groups.filter(g => keep(filter, g.closedOn != null) && m(g.name, g.siteName));
+  const groups = S.data.groups.filter(g => keep(filter, g.closedOn != null)
+    && (m(g.name, g.siteName) || membersOf(g.id).some(x => x.initials.toLowerCase().includes(q))));
   const sel = S.clientSelection;
   const exists = sel && (sel.kind === 'client' ? client(sel.id) : group(sel.id));
 
@@ -60,11 +64,27 @@ export function ClientsPage() {
   }
   if (groups.length) {
     sections.push(html`<div key="g" class="section-head">${Icon('people3')}Groups, families & couples · ${groups.length}</div>`);
-    sections.push(...groups.map(g => row({ kind: 'group', id: g.id }, g.name,
-      `${cap(g.shortType)} · ${g.nSessions} sessions · ${Day.hrs(g.minutes)} h${planned(g.nPlanned)}`, g.closedOn != null, true, [
-        { label: 'Edit…', icon: 'pencil', action: () => openSheet('group', { group: g }) },
-        { label: 'Add Sessions…', icon: 'calplus', action: () => openSheet('batchSessions', { who: { kind: 'group', id: g.id } }) }, '-',
-        { label: 'Delete…', icon: 'trash', danger: true, action: () => confirmDelete({ kind: 'group', id: g.id }) }])));
+    for (const g of groups) {
+      sections.push(row({ kind: 'group', id: g.id }, g.name,
+        `${cap(g.shortType)} · ${g.nSessions} sessions · ${Day.hrs(g.minutes)} h${planned(g.nPlanned)}`, g.closedOn != null, true, [
+          { label: 'Edit…', icon: 'pencil', action: () => openSheet('group', { group: g }) },
+          { label: 'Add Sessions…', icon: 'calplus', action: () => openSheet('batchSessions', { who: { kind: 'group', id: g.id } }) },
+          { label: 'Add Member…', icon: 'person', action: () => openSheet('member', { groupId: g.id }) }, '-',
+          { label: 'Delete…', icon: 'trash', danger: true, action: () => confirmDelete({ kind: 'group', id: g.id }) }]));
+      // the people in it, listed under it (they're not clients of their own)
+      const members = membersOf(g.id);
+      if (!members.length) continue;
+      const open = !!q || !closedMembers.includes(g.id);
+      sections.push(html`<div key=${'mh' + g.id} style="padding-left:26px">
+        <button class="nav" style="color:var(--text-2);font-weight:600;font-size:12px;padding:3px 8px"
+            onClick=${() => setClosedMembers(open ? [...closedMembers, g.id] : closedMembers.filter(x => x !== g.id))}>
+          <span style=${`display:inline-flex;transform:rotate(${open ? 90 : 0}deg);transition:transform .15s`}>${Icon('right')}</span>Members · ${members.length}</button>
+        ${open ? members.map(x => html`<div key=${x.id} class="list-row" style="padding:4px 8px 4px 30px;gap:8px"
+            onClick=${() => { set({ clientSelection: { kind: 'group', id: g.id } }); openSheet('member', { groupId: g.id, member: x }); }}>
+          <${Avatar} name=${badgeName(x)} size=${22}/><span>${x.initials}</span>
+          <span class="small muted ellipsis">${[x.gender, x.ageGroup].filter(Boolean).join(' · ')}</span></div>`) : null}
+      </div>`);
+    }
   }
 
   const none = !S.data.clients.length && !S.data.groups.length;
@@ -92,6 +112,8 @@ export async function confirmDelete(who) {
   const name = label(who);
   const parts = [`This permanently removes ${Day.plural(i.sessions, 'session')} (${Day.hrs(i.minutes)} h)`];
   if (i.reports > 0) parts.push(Day.plural(i.reports, 'report'));
+  const nMembers = who.kind === 'group' ? membersOf(who.id).length : 0;
+  if (nMembers > 0) parts.push(Day.plural(nMembers, 'member record'));
   const msg = parts.join(' and ') + ", plus any recurring sessions. Those hours will no longer count toward your AAPI totals. This can't be undone (daily backups are kept in your data folder).\n\nTo keep the hours, close the case instead.";
   const x = who.kind === 'client' ? client(who.id) : group(who.id);
   const isOpen = x && x.closedOn == null;
@@ -119,7 +141,7 @@ function Detail({ who }) {
   const line = `${counted.length} sessions · ${Day.hrs(mins)} h` + (nPlanned > 0 ? ` · ${nPlanned} planned` : '')
     + (counted[0] ? ` · last seen ${Day.medium(counted[0].date)}` : '') + (x.closureNote ? ` · closed: ${x.closureNote}` : '');
   const closed = x.closedOn != null;
-  const tabs = [['sessions', 'Sessions'], ['details', 'Details'], ...(c ? [['reports', 'Reports']] : [])];
+  const tabs = [['sessions', 'Sessions'], ...(g ? [['members', 'Members']] : []), ['details', 'Details'], ...(c ? [['reports', 'Reports']] : [])];
 
   return html`<div class="col" style="padding:24px;gap:16px;flex:1;min-height:0">
     <div class="row top" style="gap:16px">
@@ -151,6 +173,7 @@ function Detail({ who }) {
     </div>
     <div><${Seg} value=${tab} onChange=${setTab} options=${tabs}/></div>
     ${tab === 'sessions' ? html`<${EntryTable} entries=${entries} showWho=${false}/>`
+      : tab === 'members' ? html`<${MembersTab} g=${g}/>`
       : tab === 'details' ? html`<div style="overflow:auto;flex:1;min-height:0">${c ? html`<${ClientDetails} key=${S.revision} c=${c}/>` : html`<${GroupDetails} key=${S.revision} g=${g}/>`}</div>`
       : html`<${ReportsTab} c=${c}/>`}
   </div>`;
@@ -169,6 +192,12 @@ export function clientInput(d) {
     openedOn: d.hasOpened ? d.openedOn : null, kind: d.kind };
 }
 
+function DisabilityRow({ value, onChange }) {
+  return html`<${GRow} label="Disabilities" top><div class="chips" style="justify-content:flex-end;max-width:380px">${S.vocab.disabilities.map(x =>
+    html`<${Chip} key=${x} text=${x} on=${value.includes(x)} color="var(--indigo)"
+      onClick=${() => onChange(value.includes(x) ? value.filter(y => y !== x) : [...value, x])}/>`)}</div></${GRow}>`;
+}
+
 function ClientFields({ d, setD }) {
   const V = S.vocab;
   const put = p => setD({ ...d, ...p });
@@ -185,9 +214,7 @@ function ClientFields({ d, setD }) {
       d.hasOpened ? html`<${GRow} key="od" label="Opened"><${DateInput} value=${d.openedOn} onChange=${v => put({ openedOn: v })}/></${GRow}>` : null] })}
     ${GBox({ head: 'Demographics', children: [
       opt('Race / ethnicity', 'race', V.races), opt('Gender', 'gender', V.genders), opt('Sexual orientation', 'orientation', V.orientations),
-      html`<${GRow} key="d" label="Disabilities" top><div class="chips" style="justify-content:flex-end;max-width:380px">${V.disabilities.map(x =>
-        html`<${Chip} key=${x} text=${x} on=${d.disabilities.includes(x)} color="var(--indigo)"
-          onClick=${() => put({ disabilities: d.disabilities.includes(x) ? d.disabilities.filter(y => y !== x) : [...d.disabilities, x] })}/>`)}</div></${GRow}>`] })}
+      html`<${DisabilityRow} key="d" value=${d.disabilities} onChange=${v => put({ disabilities: v })}/>`] })}
     ${GBox({ head: 'Notes', children: html`<div class="gr"><textarea class="full" rows="3" placeholder="Optional — no identifying details" value=${d.notes}
       onInput=${ev => put({ notes: ev.target.value })}></textarea></div>` })}
   </div>`;
@@ -207,11 +234,22 @@ function ClientDetails({ c }) {
 const groupDraft = g => (g ? { name: g.name, groupType: g.groupType, siteId: g.siteId, ageGroup: g.ageGroup, notes: g.notes || '' }
   : { name: '', groupType: 'Group Therapy', siteId: activeSites(S.data)[0] ? activeSites(S.data)[0].id : null, ageGroup: null, notes: '' });
 
-function GroupFields({ d, setD }) {
+/** What saving the group `g` as `type` will also change, in words; null if nothing. */
+function useSwitchNote(g, type) {
+  const n = useLoad(() => (g ? call('sessionsToSwitch', { id: g.id, groupType: type }) : null), [g && g.id, type]);
+  if (!g || !n || n.sessions + n.recurring === 0) return null;
+  const activity = Object.entries(S.vocab.groupServiceToGroupType).find(([, t]) => t === type)[0];
+  const parts = [];
+  if (n.sessions) parts.push(Day.plural(n.sessions, 'session'));
+  if (n.recurring) parts.push(Day.plural(n.recurring, 'recurring session'));
+  return `Saving also changes ${parts.join(' and ')} to ${activity}.`;
+}
+
+function GroupFields({ d, setD, note }) {
   const V = S.vocab;
   const put = p => setD({ ...d, ...p });
   return html`<div class="form-grouped">
-    ${GBox({ children: [
+    ${GBox({ foot: note, children: [
       html`<${GRow} key="n" label="Name"><${TextInput} value=${d.name} onInput=${v => put({ name: v })} placeholder="e.g. DBT Skills Group (co-lead), Family R" autofocus=${!d.name}/></${GRow}>`,
       html`<${GRow} key="t" label="Type"><${Select} value=${d.groupType} onChange=${v => put({ groupType: v })} options=${V.groupTypes.map(t => [t, t])}/></${GRow}>`,
       html`<${GRow} key="s" label="Site"><${Select} value=${d.siteId} onChange=${v => put({ siteId: v })} options=${[...(d.siteId == null ? [[null, 'Choose…']] : []), ...S.data.sites.map(s => [s.id, s.name])]}/></${GRow}>`,
@@ -224,12 +262,72 @@ const groupArgs = d => ({ name: d.name, groupType: d.groupType, siteId: d.siteId
 function GroupDetails({ g }) {
   const [d, setD] = useState(() => groupDraft(g));
   const same = JSON.stringify(d) === JSON.stringify(groupDraft(g));
+  const note = useSwitchNote(g, d.groupType);
+  // Save is also enabled when sessions don't match the type yet, so saving fixes them
   return html`<div class="col" style="gap:12px">
-    <${GroupFields} d=${d} setD=${setD}/>
+    <${GroupFields} d=${d} setD=${setD} note=${note}/>
     <div class="row"><span class="spacer"></span><button class="btn" disabled=${same} onClick=${() => setD(groupDraft(g))}>Revert</button>
-      <button class="btn primary" disabled=${same} onClick=${() => run('updateGroup', { id: g.id, ...groupArgs(d) })}>Save Changes</button></div>
+      <button class="btn primary" disabled=${same && !note} onClick=${() => run('updateGroup', { id: g.id, ...groupArgs(d) })}>Save Changes</button></div>
   </div>`;
 }
+
+// ---------- members (people in a group, family or couple) ----------
+function MembersTab({ g }) {
+  const members = membersOf(g.id);
+  const edit = m => openSheet('member', { groupId: g.id, member: m });
+  const remove = m => ask(`Remove ${m.initials} from this group?`, "Their initials, demographics and notes are deleted. The group's sessions and hours don't change.", [
+    { label: 'Remove', role: 'destructive', action: () => run('deleteMember', { id: m.id }) },
+    { label: 'Cancel', role: 'cancel' }]);
+  const menu = m => [{ label: 'Edit…', icon: 'pencil', action: () => edit(m) },
+    { label: 'Remove from Group…', icon: 'trash', danger: true, action: () => remove(m) }];
+  return html`<div class="col" style="gap:10px;flex:1;min-height:0">
+    <div class="row top"><span class="muted grow">Members aren't listed as individual clients. Each one counts in your AAPI client demographics once there's a session.</span>
+      <button class="btn" onClick=${() => openSheet('member', { groupId: g.id })}>${Icon('plus')}Add Member…</button></div>
+    ${members.length ? html`<div class="col" style="gap:8px;overflow:auto;flex:1;min-height:0">${members.map(m => {
+        const demo = [m.ageGroup, m.gender, m.race, m.orientation].filter(Boolean);
+        return html`<div key=${m.id} class="row top" style="gap:12px;padding:12px;border-radius:10px;background:var(--hover);flex:none" onContextMenu=${ev => openMenu(ev, menu(m))}>
+          <${Avatar} name=${badgeName(m)} size=${34}/>
+          <div class="col grow" style="gap:6px"><span style="font-weight:600">${m.initials}</span>
+            ${demo.length || m.disabilities.length
+              ? html`<div class="row wrap" style="gap:6px">${demo.map(x => html`<${Pill} key=${x} text=${x}/>`)}${m.disabilities.map(x => html`<${Pill} key=${'d' + x} text=${x} color="var(--indigo)"/>`)}</div>`
+              : html`<span class="small muted">No demographics recorded</span>`}
+            ${m.notes ? html`<span class="muted" style="user-select:text">${m.notes}</span>` : null}</div>
+          <button class="btn" onClick=${() => edit(m)}>Edit…</button>
+          <${MenuButton} cls="btn icon" title="More" items=${[{ label: 'Remove from Group…', icon: 'trash', danger: true, action: () => remove(m) }]}>${Icon('more')}</${MenuButton}>
+        </div>`;
+      })}</div>`
+      : html`<${Empty} icon="people3" title="No members yet" text="Add each person's initials and anything you want to remember about them."/>`}
+  </div>`;
+}
+
+SHEETS.member = function MemberEditorSheet({ groupId, member }) {
+  const V = S.vocab;
+  const [d, setD] = useState(() => (member
+    ? { initials: member.initials, ageGroup: member.ageGroup, race: member.race, gender: member.gender,
+        orientation: member.orientation, disabilities: [...member.disabilities], notes: member.notes || '' }
+    : { initials: '', ageGroup: null, race: null, gender: null, orientation: null, disabilities: [], notes: '' }));
+  const put = p => setD({ ...d, ...p });
+  const opt = (lbl, key, values) => html`<${GRow} key=${key} label=${lbl}><${Select} value=${d[key]} onChange=${v => put({ [key]: v })}
+    options=${[[null, 'Not recorded'], ...values.map(v => [v, v])]}/></${GRow}>`;
+  async function save() {
+    const input = { ...d, disabilities: V.disabilities.filter(x => d.disabilities.includes(x)), notes: d.notes || null };
+    const ok = member ? await run('updateMember', { id: member.id, input }) : await run('addMember', { groupId, input });
+    if (ok !== undefined) closeSheet();
+  }
+  const g = group(groupId);
+  return html`<${Sheet} title=${member ? `Edit ${member.initials}` : 'New Member'} sub=${`${g ? g.name : 'Group'} · Initials only, never a full name.`}
+    width=${600} onClose=${closeSheet} footer=${SheetFoot({ confirm: member ? 'Save Changes' : 'Add Member', onConfirm: save, disabled: !d.initials.trim() })}>
+    <div class="form-grouped">
+      ${GBox({ children: [
+        html`<${GRow} key="i" label="Initials"><${TextInput} value=${d.initials} onInput=${v => put({ initials: v })} placeholder="e.g. J.D." autofocus=${!member}/></${GRow}>`,
+        opt('Age group', 'ageGroup', V.clientAges)] })}
+      ${GBox({ head: 'Demographics', children: [
+        opt('Race / ethnicity', 'race', V.races), opt('Gender', 'gender', V.genders), opt('Sexual orientation', 'orientation', V.orientations),
+        html`<${DisabilityRow} key="d" value=${d.disabilities} onChange=${v => put({ disabilities: v })}/>`] })}
+      ${GBox({ head: 'Notes', children: html`<div class="gr"><textarea class="full" rows="3" placeholder="Optional — no identifying details" value=${d.notes}
+        onInput=${ev => put({ notes: ev.target.value })}></textarea></div>` })}
+    </div></${Sheet}>`;
+};
 
 // ---------- sheets ----------
 SHEETS.client = function ClientEditorSheet({ client: c }) {
@@ -255,6 +353,7 @@ SHEETS.client = function ClientEditorSheet({ client: c }) {
 
 SHEETS.group = function GroupEditorSheet({ group: g }) {
   const [d, setD] = useState(() => groupDraft(g));
+  const note = useSwitchNote(g, d.groupType);
   async function save() {
     if (g) { if (await run('updateGroup', { id: g.id, ...groupArgs(d) }) !== undefined) closeSheet(); return; }
     const id = await run('addGroup', groupArgs(d));
@@ -262,7 +361,7 @@ SHEETS.group = function GroupEditorSheet({ group: g }) {
   }
   return html`<${Sheet} title=${g ? `Edit ${g.name}` : 'New Group, Family or Couple'} width=${560} onClose=${closeSheet}
     footer=${SheetFoot({ confirm: g ? 'Save Changes' : 'Add', onConfirm: save, disabled: !d.name.trim() })}>
-    <${GroupFields} d=${d} setD=${setD}/></${Sheet}>`;
+    <${GroupFields} d=${d} setD=${setD} note=${note}/></${Sheet}>`;
 };
 
 SHEETS.closeCase = function CloseCaseSheet({ who, name }) {
