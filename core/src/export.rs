@@ -10,7 +10,7 @@ use crate::xlsx::{XSheet, XStyle, XValue, XWorkbook};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-pub fn default_name(as_of: &str) -> String { format!("APPIC Hours {as_of}.xlsx") }
+pub fn default_name(as_of: &str) -> String { format!("Clinical Hours Tracker {as_of}.xlsx") }
 
 fn table(ws: &mut XSheet, headers: &[&str], rows: Vec<Vec<XValue>>, fixed: &[(u32, f64)]) {
     for (i, h) in headers.iter().enumerate() { ws.set(1, i as u32 + 1, XValue::Text(h.to_string()), XStyle::Header); }

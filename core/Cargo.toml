@@ -1,9 +1,9 @@
 [package]
 name = "tracker_core"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.92"
-description = "Database, AAPI rollup, batch import and Excel export for APPIC Hours. No UI."
+description = "Database, AAPI rollup, batch import and Excel export for Clinical Hours Tracker. No UI."
 license = "MIT"
 
 [lib]

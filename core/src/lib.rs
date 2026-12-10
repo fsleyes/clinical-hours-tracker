@@ -1,4 +1,4 @@
-//! APPIC Hours core: the database, AAPI rollup, goals, semesters, weekly recap, batch import
+//! Clinical Hours Tracker core: the database, AAPI rollup, goals, semesters, weekly recap, batch import
 //! and Excel export. No UI. Database-compatible with the Mac (Swift) app.
 
 pub mod error;

@@ -83,7 +83,7 @@ export function SetupPage() {
         <button class="btn" disabled=${!!st.envOverride} onClick=${moveData}>Move Data Folder…</button><button class="btn" onClick=${backupNow}>Back Up Now</button></div>`,
       html`<${GRow} label="Exports"><span class="ellipsis selectable" title=${st.exportDir} style="direction:rtl;text-align:left"><bdi>${st.exportDir}</bdi></span></${GRow}>`,
       html`<div class="gr"><button class="btn" onClick=${changeExport}>Change Export Folder…</button></div>`] })}
-    <div class="tiny faint" style="text-align:center">APPIC Hours ${st.version}</div>
+    <div class="tiny faint" style="text-align:center">Clinical Hours Tracker ${st.version}</div>
   </div>`;
 }
 

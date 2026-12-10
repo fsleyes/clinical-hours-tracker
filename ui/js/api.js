@@ -4,7 +4,7 @@ const T = window.__TAURI__;
 export const inTauri = !!T;
 
 export async function call(method, args = {}) {
-  if (!T) throw new Error('APPIC Hours has to run inside the app window.');
+  if (!T) throw new Error('Clinical Hours Tracker has to run inside the app window.');
   return T.core.invoke('api', { method, args });
 }
 

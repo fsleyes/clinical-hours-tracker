@@ -43,7 +43,7 @@ function Sidebar() {
   const d = S.data;
   const sec = id => SECTIONS.find(s => s.id === id);
   return html`<aside class="sidebar">
-    <div class="brand"><img src="img/logo.svg" alt=""/>APPIC Hours</div>
+    <div class="brand"><img src="img/logo.svg" alt=""/>Clinical Hours Tracker</div>
     <h6>Track</h6>
     <${NavRow} item=${sec('log')} badge=${toConfirmCount()}/>
     <${NavRow} item=${sec('sessions')}/>
@@ -87,18 +87,18 @@ function MissingData() {
     setBusy(false);
   }
   async function locate() {
-    const p = await call('pickFolder', { title: 'Find the folder that holds your APPIC Hours data (tracker.db)' });
+    const p = await call('pickFolder', { title: 'Find the folder that holds your Clinical Hours Tracker data (tracker.db)' });
     if (p) await attempt(() => call('chooseDataFolder', { path: p, existing: true }));
   }
   function fresh() {
     ask('Start with an empty tracker?',
-      `This creates a new, empty database in ${st.dataDir}. Only do this if you've never used APPIC Hours with this folder — your old sessions won't be in it.\n\nIf your data is in another folder or on a drive that isn't connected, use Find My Data instead.`,
+      `This creates a new, empty database in ${st.dataDir}. Only do this if you've never used Clinical Hours Tracker with this folder — your old sessions won't be in it.\n\nIf your data is in another folder or on a drive that isn't connected, use Find My Data instead.`,
       [{ label: 'Start Empty', role: 'destructive', action: () => attempt(() => call('startFreshHere')) }, { label: 'Cancel', role: 'cancel' }]);
   }
   return html`<div class="welcome">
     <span style="color:var(--orange)">${Icon('folder', 'big')}</span>
     <div class="col" style="align-items:center;gap:8px;max-width:560px;text-align:center"><h1>Can't find your data</h1>
-      <span class="muted" style="font-size:15px">APPIC Hours keeps its data in the folder below, but the database isn't there.
+      <span class="muted" style="font-size:15px">Clinical Hours Tracker keeps its data in the folder below, but the database isn't there.
         If you moved or renamed the folder, or it's on a drive or cloud folder that isn't available right now,
         reconnect it and click <b>Try Again</b>, or use <b>Find My Data</b> to point to its new location.</span></div>
     <div class="pathbox" style="width:560px"><span style="color:var(--orange)">${Icon('folder')}</span><span class="grow ellipsis selectable" title=${st.dataDir}>${st.dataDir}</span></div>
@@ -123,7 +123,7 @@ function Welcome() {
     <div class="col" style="gap:2px"><span class="bold">${title}</span><span class="muted">${text}</span></div></div>`;
   async function choose() {
     try {
-      const p = await call('pickFolder', { title: 'Choose a folder for your APPIC Hours data' });
+      const p = await call('pickFolder', { title: 'Choose a folder for your Clinical Hours Tracker data' });
       if (p) { setPath(p); setError(null); }
     } catch (e) { setError(errText(e)); }
   }
@@ -135,7 +135,7 @@ async function start() {
   }
   return html`<div class="welcome">
     <img src="img/logo.svg" width="96" height="96" alt=""/>
-    <div class="col" style="align-items:center;gap:8px"><h1>Welcome to APPIC Hours</h1>
+    <div class="col" style="align-items:center;gap:8px"><h1>Welcome to Clinical Hours Tracker</h1>
       <span class="muted" style="font-size:16px">Log practicum hours in seconds. Get AAPI-ready totals any time.</span></div>
     <div class="col" style="width:460px;gap:14px">
       ${feature('bolt', 'var(--yellow)', 'Fast logging', 'Pick a client, tap a duration, press Enter.')}
@@ -198,7 +198,7 @@ function Root() {
 function App() {
   useStore();
   if (!S.status) return html`<div class="welcome"><span class="muted selectable" style="white-space:pre-wrap;max-width:600px">${
-    S.alert ? `APPIC Hours couldn't start:\n${S.alert}` : inTauri ? 'Loading…' : 'APPIC Hours has to run inside the app window.'}</span></div>`;
+    S.alert ? `Clinical Hours Tracker couldn't start:\n${S.alert}` : inTauri ? 'Loading…' : 'Clinical Hours Tracker has to run inside the app window.'}</span></div>`;
   if (QUICK) return html`<${Quick}/>`;
   if (!S.status.ready || !S.data) return [html`<${Welcome} key="w"/>`, html`<${ConfirmHost} key="c"/>`];
   return html`<${Shell}/><${SheetHost}/><${ToastHost}/><${ConfirmHost}/><${AlertHost}/><${MenuHost}/>`;

@@ -47,7 +47,7 @@ fn mica() -> tauri::utils::config::WindowEffectsConfig {
 
 fn main_window(app: &AppHandle) -> tauri::Result<()> {
     let b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("APPIC Hours")
+        .title("Clinical Hours Tracker")
         .theme(chosen_theme(app))
         .inner_size(1280.0, 860.0)
         .min_inner_size(1080.0, 700.0)
@@ -127,12 +127,12 @@ pub fn run() {
             app.set_menu(Menu::default(&h)?)?;           // Edit menu: copy / paste / undo in text fields
             h.set_theme(chosen_theme(&h));
             main_window(&h)?;
-            let open = MenuItem::with_id(&h, "open", "Open APPIC Hours", true, None::<&str>)?;
+            let open = MenuItem::with_id(&h, "open", "Open Clinical Hours Tracker", true, None::<&str>)?;
             let quick = MenuItem::with_id(&h, "quick", "Quick Log…", true, None::<&str>)?;
-            let quit = MenuItem::with_id(&h, "quit", "Quit APPIC Hours", true, None::<&str>)?;
+            let quit = MenuItem::with_id(&h, "quit", "Quit Clinical Hours Tracker", true, None::<&str>)?;
             let menu = Menu::with_items(&h, &[&open, &quick, &PredefinedMenuItem::separator(&h)?, &quit])?;
             let mut tray = TrayIconBuilder::with_id("main")
-                .tooltip("APPIC Hours — Quick Log")
+                .tooltip("Clinical Hours Tracker — Quick Log")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
@@ -162,7 +162,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while starting APPIC Hours");
+        .expect("error while starting Clinical Hours Tracker");
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {

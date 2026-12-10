@@ -1,4 +1,4 @@
-/* APPIC Hours — one stylesheet. Light and dark follow the system unless Setup → Appearance picks
+/* Clinical Hours Tracker — one stylesheet. Light and dark follow the system unless Setup → Appearance picks
    one (data-theme on <html>). Category colors are --cat-*; custom ones are set inline on <html>.
    On Windows 11 the window sits on Mica, so the sidebar and page background turn see-through (body.mica). */
 
@@ -77,8 +77,8 @@ svg.ic.fill { fill: currentColor; stroke: none; }
 /* ---------- layout ---------- */
 .shell { display: flex; height: 100vh; }
 .sidebar { width: 228px; flex: none; background: var(--sidebar); display: flex; flex-direction: column; padding: 10px 8px; border-right: 1px solid var(--line-2); }
-.sidebar .brand { display: flex; align-items: center; gap: 9px; padding: 6px 10px 12px; font-weight: 650; font-size: 15px; }
-.sidebar .brand img { width: 26px; height: 26px; }
+.sidebar .brand { display: flex; align-items: center; gap: 7px; padding: 6px 6px 12px; font-weight: 650; font-size: 14px; white-space: nowrap; }
+.sidebar .brand img { width: 24px; height: 24px; }
 .sidebar h6 { margin: 12px 12px 4px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: none; letter-spacing: .2px; }
 .nav { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 8px; cursor: default; color: var(--text); border: none; background: none; width: 100%; text-align: left; }
 .nav:hover { background: var(--hover); }

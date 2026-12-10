@@ -121,7 +121,7 @@ pub fn call(app: &tauri::AppHandle, st: &mut AppState, method: &str, args: &Valu
             let p = PathBuf::from(s(args, "path"));
             let dir = config::validate(&p, &config::forbidden_dirs()).map_err(e)?;
             if opt::<bool>(args, "existing").unwrap_or(false) && !dir.join(config::DB_NAME).exists() {
-                return Err(format!("There's no {} in {}. Pick the folder that holds your APPIC Hours data.", config::DB_NAME, dir.display()));
+                return Err(format!("There's no {} in {}. Pick the folder that holds your Clinical Hours Tracker data.", config::DB_NAME, dir.display()));
             }
             let mut c = st.config.clone();
             c.data_dir = Some(dir.to_string_lossy().into());

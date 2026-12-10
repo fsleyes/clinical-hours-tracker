@@ -56,10 +56,10 @@ jobs:
           tauriScript: cargo tauri
           args: ${{ matrix.args }}
           tagName: v__VERSION__
-          releaseName: APPIC Hours v__VERSION__
+          releaseName: Clinical Hours Tracker v__VERSION__
           releaseBody: |
-            **Windows:** download `APPIC.Hours_<version>_x64-setup.exe` and double-click it.
-            **Mac:** download the `.dmg`, open it and drag APPIC Hours into Applications.
+            **Windows:** download `Clinical.Hours.Tracker_<version>_x64-setup.exe` and double-click it.
+            **Mac:** download the `.dmg`, open it and drag Clinical Hours Tracker into Applications.
 
             The first time you open it, Windows or macOS will warn that the app is from an unknown
             developer. See the README's **Install** section for the two clicks that get past it.

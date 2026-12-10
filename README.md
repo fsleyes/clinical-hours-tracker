@@ -1,4 +1,4 @@
-# APPIC Hours
+# Clinical Hours Tracker
 
 An app for psychology trainees to log practicum hours session by session and get AAPI-ready
 totals, with a one-click Excel export for the APPIC application. It runs on **Windows** and **Mac**.
@@ -19,23 +19,23 @@ You don't need an account or any other software.
 
 ### Windows 10 or 11
 
-1. Download **`APPIC.Hours_…_x64-setup.exe`**.
+1. Download **`Clinical.Hours.Tracker_…_x64-setup.exe`**.
 2. Double-click it. It installs for your user only, so it doesn't ask for an administrator password.
 3. Windows may show a blue **"Windows protected your PC"** box. This appears for any app that
    isn't from a big publisher. Click **More info**, then **Run anyway**.
-4. APPIC Hours opens when it's done. Later, find it in the Start menu.
+4. Clinical Hours Tracker opens when it's done. Later, find it in the Start menu.
 
-Closing the window keeps APPIC Hours running in the system tray (the ^ area next to the clock),
+Closing the window keeps Clinical Hours Tracker running in the system tray (the ^ area next to the clock),
 so Quick Log is one click away. To quit, right-click the tray icon and choose **Quit**.
 To uninstall, use **Settings → Apps**. Uninstalling never deletes your data folder.
 
 ### Mac (macOS 11 or later, Apple silicon or Intel)
 
-1. Download the **`.dmg`**, open it and drag **APPIC Hours** into **Applications**.
+1. Download the **`.dmg`**, open it and drag **Clinical Hours Tracker** into **Applications**.
 2. Open it from Applications. The first time, macOS says it can't check the app for malware,
    because the app isn't notarized by Apple. Click **Done** (not "Move to Trash").
 3. Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next
-   to the APPIC Hours message. Confirm with your password or Touch ID.
+   to the Clinical Hours Tracker message. Confirm with your password or Touch ID.
 
 You only do this once. Closing the window keeps the app in the menu bar; quit from its menu.
 
@@ -114,7 +114,7 @@ sessions. The confirmation lists exactly what will go.
 
 ## For developers
 
-APPIC Hours is a [Tauri 2](https://tauri.app) app: a Rust core and a small static web UI
+Clinical Hours Tracker is a [Tauri 2](https://tauri.app) app: a Rust core and a small static web UI
 (Preact + htm, vendored, no bundler or Node needed).
 
 ```

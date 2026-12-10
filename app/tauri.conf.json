@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "APPIC Hours",
-  "version": "1.1.0",
+  "productName": "Clinical Hours Tracker",
+  "version": "1.2.0",
   "identifier": "org.appichours.tracker",
   "build": {
     "frontendDist": "../ui"
@@ -18,7 +18,7 @@
     "targets": ["nsis", "app", "dmg"],
     "category": "Productivity",
     "shortDescription": "Log practicum hours, get AAPI-ready totals.",
-    "longDescription": "APPIC Hours tracks clinical practicum hours by session and produces the AAPI summary and an Excel export. Your data stays in a folder you choose.",
+    "longDescription": "Clinical Hours Tracker tracks clinical practicum hours by session and produces the AAPI summary and an Excel export. Your data stays in a folder you choose.",
     "copyright": "Copyright (c) 2026 Shawn Wang",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": {

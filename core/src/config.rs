@@ -1,8 +1,8 @@
 //! Where things live on disk.
 //!
 //! The app (its install folder and the project folder) never holds client data. The config
-//! file stores only folder paths and appearance settings (theme and category colors). It lives in its own "APPIC Hours" folder, separate from the Mac
-//! app's "APPIC Hours Tracker", so the two never share settings by accident.
+//! file stores only folder paths and appearance settings (theme and category colors). It lives in a folder called "APPIC Hours"
+//! (the app's first name, kept so existing settings carry over).
 
 use crate::error::{Error, Result};
 use crate::vocab::HourCategory;
